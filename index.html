@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Analítico de Convênios MG — Demo Pública</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="dm-body">
+  <header class="dm-header">
+    <div class="dm-brand">
+      <div class="dm-emblem" aria-hidden="true">MG</div>
+      <div>
+        <h1>Dashboard Analítico de Convênios — MG</h1>
+        <span id="base-status-subtitle">Demonstração pública • Dados 100% fictícios</span>
+      </div>
+    </div>
+
+    <div class="dm-header-tools">
+      <span class="demo-pill">DEMO • DADOS FICTÍCIOS</span>
+      <label class="dm-btn" title="Carregar planilha Excel (.xlsx) ou arquivo JSON">
+        📂 Carregar dados
+        <input type="file" id="fData" accept=".xlsx,.xls,.json" hidden />
+      </label>
+      <button type="button" class="dm-btn" id="bNorm">🧹 Normalização <span id="normCount" class="badge b-er">0</span></button>
+      <button type="button" class="dm-btn" id="bExport">⬇ Exportar Excel</button>
+      <button type="button" class="dm-btn" id="bPrintA4" title="Gerar relatório formatado em PDF A4">🖨 Imprimir / PDF</button>
+      <button type="button" class="dm-btn" id="bTheme" title="Alternar tema">🌓 Tema</button>
+    </div>
+  </header>
+
+  <main id="view-dashboard" class="dm-view">
+    <div id="dm-content" style="display:grid;gap:16px;">
+      <div class="filters dm-card">
+        <label>Região (RPM)<select id="fReg"></select></label>
+        <label>Unidade principal<select id="fUni"></select></label>
+        <label>Tipo concedente
+          <select id="fTipo">
+            <option value="">Todos</option>
+            <option>PÚBLICO</option>
+            <option>PRIVADO</option>
+            <option>NÃO IDENTIFICADO</option>
+          </select>
+        </label>
+        <label>Município concedente x unidade
+          <select id="fDiv">
+            <option value="">Todos</option>
+            <option value="SIM">Divergentes</option>
+            <option value="NÃO">Iguais / privados</option>
+          </select>
+        </label>
+        <label>Vigência
+          <select id="fVig">
+            <option value="">Todos</option>
+            <option value="vigentes">Vigentes</option>
+            <option value="vencidos">Vencidos</option>
+            <option value="sem_data">Sem data</option>
+          </select>
+        </label>
+        <label>Situação prazo<select id="fSit"><option value="">Todas</option></select></label>
+        <label>Ano vig. final<select id="fAno"></select></label>
+        <label>Busca<input id="fBusca" placeholder="ID, concedente, nº, município..." /></label>
+        <button type="button" class="dm-btn" id="bLimpar">Limpar filtros</button>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="grid2">
+        <div class="dm-card">
+          <h3>🗺️ Mapa de Minas Gerais (clique na região ou município para abrir detalhes)</h3>
+          <div class="mh">
+            <div class="seg" id="camada">
+              <button type="button" class="on" data-v="rpm">Regiões</button>
+              <button type="button" data-v="mun">Municípios</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="map-clear-btn" id="bMapLimpar" title="Limpar todos os filtros" style="display:none;">✕ Limpar filtros</button>
+              <div class="seg" id="cor">
+                <button type="button" class="on" data-v="valor">Estimado</button>
+                <button type="button" data-v="pct">Executado</button>
+              </div>
+            </div>
+          </div>
+          <div id="map"></div>
+          <div class="mleg" id="mapLeg"></div>
+        </div>
+        <div style="display:grid;gap:16px;">
+          <div class="dm-card"><h3>⏳ Situação de vencimento</h3><div class="chart"><canvas id="cSit"></canvas></div></div>
+          <div class="dm-card"><h3>📅 Vencimentos por mês (próximos 24 meses)</h3><div class="chart"><canvas id="cMes"></canvas></div></div>
+        </div>
+      </div>
+
+      <div class="grid-rpm-radar">
+        <div class="dm-card">
+          <h3>💰 Estimado x Executado por RPM (clique em uma barra para abrir o resumo da região)</h3>
+          <div class="chart chart-rpm" id="cRegWrap"><canvas id="cReg"></canvas></div>
+        </div>
+        <div class="dm-card radar-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <h3 style="margin:0;">🎯 Comparativo de Score (Radar)</h3>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <div class="seg" id="radarCompare">
+                <button type="button" class="on" data-v="geral">vs Geral (MG)</button>
+                <button type="button" data-v="regiao">vs Região (RPM)</button>
+              </div>
+              <select id="radarRefReg" style="display:none;padding:4px 7px;font-size:11.5px;" title="Escolher RPM de referência"></select>
+            </div>
+          </div>
+          <div class="radar-score-hero" id="radarHero"></div>
+          <div class="radar-chart-box"><canvas id="cRadar"></canvas></div>
+          <div class="radar-pillars" id="radarPillars"></div>
+          <div class="radar-footnote">
+            Compara o <b>Score Atual</b> (filtros ativos) com a média <b>Geral de MG</b> ou da <b>Região (RPM)</b> nos 3 pilares (0–50 pts cada): Financeiro (% execução), Prazo (&gt;120d=50, ≤120d=35, ≤60d=15, vencido=0) e Avaliação Técnica (nota simulada 0–50).
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2-eq">
+        <div class="dm-card"><h3>📊 Faixas de % execução</h3><div class="chart"><canvas id="cExec"></canvas></div></div>
+        <div class="dm-card"><h3>🏛️ Público x Privado</h3><div class="chart"><canvas id="cTipo"></canvas></div></div>
+      </div>
+
+      <div class="dm-card">
+        <h3>⚠️ Alertas: vencendo em até 90 dias com baixa execução (&lt; 50%)</h3>
+        <div class="tw" style="max-height:300px;"><table id="tAlert"></table></div>
+      </div>
+
+      <div class="dm-card">
+        <h3>📑 Convênios (<span id="nRows">0</span>)</h3>
+        <div class="tw"><table id="tMain"></table></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal Normalização -->
+  <div class="dm-modal" id="mNorm">
+    <div class="dm-mbox">
+      <div class="dm-mhead">
+        <h2 style="flex:1;">🧹 Normalização de Concedentes</h2>
+        <input id="nBusca" placeholder="filtrar..." />
+        <button type="button" class="dm-btn sm" id="nExp">⬇ Exportar mapeamento</button>
+        <label class="dm-btn sm">⬆ Importar<input type="file" id="nImp" accept=".json" hidden /></label>
+        <button type="button" class="dm-btn sm" id="nReset">Resetar manuais</button>
+        <button type="button" class="dm-btn pri sm" id="nClose">Aplicar e fechar</button>
+      </div>
+      <div class="dm-mbody">
+        <div class="dm-tabs" id="nTabs"></div>
+        <p style="color:var(--mu);font-size:12px;margin:0 0 8px;">
+          Regras: <b>Público</b> → município obtido do nome do concedente. <b>Privado</b> → município da <b>unidade responsável</b> (UNI_COD_MUNICIPIO). Ajustes manuais ficam salvos no navegador.
+        </p>
+        <table id="tNorm"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Cidade / Região -->
+  <div class="dm-modal" id="mGeo">
+    <div class="dm-mbox">
+      <div class="dm-mhead">
+        <div style="flex:1;min-width:220px;">
+          <h2 id="gTitle">Detalhes</h2>
+          <div id="gSub" style="font-size:12px;color:var(--mu);margin-top:2px;"></div>
+        </div>
+        <button type="button" class="dm-btn pri sm" id="gFilter">✕ Limpar Filtro</button>
+        <button type="button" class="dm-btn sm" id="gClose">✕ Fechar</button>
+      </div>
+      <div class="dm-mbody" id="gBody"></div>
+    </div>
+  </div>
+
+  <datalist id="dlMun"></datalist>
+
+  <script src="data/mg-geo.js"></script>
+  <script src="data/rpm-mun.js"></script>
+  <script src="data/convenios-demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
